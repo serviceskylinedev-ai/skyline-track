@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -180,7 +179,8 @@ async function login(){
 
     if(refreshTimer) clearInterval(refreshTimer);
 
-    refreshTimer = setInterval(refreshAll, 15000);
+    // AUTOMATIC SUPABASE REFRESH EVERY 10 SECONDS
+    refreshTimer = setInterval(refreshAll, 10000);
 
   }catch(error){
     managerPassword = "";
@@ -316,8 +316,8 @@ function renderLocations(locations){
     }
   });
 
-  // No automatic map zoom or repositioning.
   // Only marker coordinates are updated.
+  // The map does not automatically zoom or reposition.
 }
 
 async function addEmployee(){
