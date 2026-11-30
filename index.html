@@ -5,7 +5,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Skyline Track</title>
-
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 
 <style>
@@ -48,57 +47,55 @@ td,th{padding:9px;text-align:left;border-bottom:1px solid #30404d}
 <body>
 
 <div id="login">
-<div class="loginbox">
-<h2>SKYLINE TRACK</h2>
-<p>Manager Login</p>
-<input id="managerPassword" type="password" placeholder="Manager password">
-<button onclick="login()">LOGIN</button>
-<div id="message"></div>
-</div>
+  <div class="loginbox">
+    <h2>SKYLINE TRACK</h2>
+    <p>Manager Login</p>
+    <input id="managerPassword" type="password" placeholder="Manager password">
+    <button onclick="login()">LOGIN</button>
+    <div id="message"></div>
+  </div>
 </div>
 
 <div id="app">
+  <div class="sidebar">
+    <div class="brand">SKYLINE <span>TRACK</span></div>
 
-<div class="sidebar">
-<div class="brand">SKYLINE <span>TRACK</span></div>
+    <div class="section">EMPLOYEES</div>
+    <div id="employeeList">Loading employees...</div>
 
-<div class="section">EMPLOYEES</div>
-<div id="employeeList">Loading employees...</div>
+    <div class="section">ADD EMPLOYEE</div>
+    <input id="newEmployee" placeholder="Employee ID">
+    <input id="newPassword" type="password" placeholder="Employee password">
+    <button onclick="addEmployee()">+ ADD EMPLOYEE</button>
 
-<div class="section">ADD EMPLOYEE</div>
-<input id="newEmployee" placeholder="Employee ID">
-<input id="newPassword" type="password" placeholder="Employee password">
-<button onclick="addEmployee()">+ ADD EMPLOYEE</button>
+    <div class="section">MANAGER</div>
+    <button onclick="refreshAll()">REFRESH DATA</button>
+    <button class="danger" onclick="logout()">LOGOUT</button>
+  </div>
 
-<div class="section">MANAGER</div>
-<button onclick="refreshAll()">REFRESH DATA</button>
-<button class="danger" onclick="logout()">LOGOUT</button>
-</div>
+  <div class="main">
+    <div class="topbar">
+      <strong>Employee Location Dashboard</strong>
+      <span id="lastUpdate">Waiting for data...</span>
+    </div>
 
-<div class="main">
-<div class="topbar">
-<strong>Employee Location Dashboard</strong>
-<span id="lastUpdate">Waiting for data...</span>
-</div>
+    <div id="map"></div>
 
-<div id="map"></div>
-
-<div class="panel">
-<h3>Employee Locations</h3>
-<table>
-<thead>
-<tr>
-<th>Employee</th>
-<th>Latitude</th>
-<th>Longitude</th>
-<th>Last Update</th>
-</tr>
-</thead>
-<tbody id="locationTable"></tbody>
-</table>
-</div>
-</div>
-
+    <div class="panel">
+      <h3>Employee Locations</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Employee</th>
+            <th>Latitude</th>
+            <th>Longitude</th>
+            <th>Last Update</th>
+          </tr>
+        </thead>
+        <tbody id="locationTable"></tbody>
+      </table>
+    </div>
+  </div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -107,273 +104,256 @@ td,th{padding:9px;text-align:left;border-bottom:1px solid #30404d}
 const BASE_URL =
 "https://dssplonegswgjsbdoxpf.supabase.co/functions/v1/skyline-dashboard";
 
-let managerPassword = "";
-let map = null;
-let markers = {};
-let refreshTimer = null;
-let mapInitiallyFitted = false;
+let managerPassword="";
+let map=null;
+let markers={};
+let refreshTimer=null;
 
 function authHeaders(){
-return {
-"Authorization":"Basic "+btoa("skyline:"+managerPassword),
-"Content-Type":"application/json"
-};
+  return {
+    "Authorization":"Basic "+btoa("skyline:"+managerPassword),
+    "Content-Type":"application/json"
+  };
 }
 
 async function api(path,method="GET",body=null){
-const options = {
-method,
-headers:authHeaders()
-};
+  const options={method,headers:authHeaders()};
+  if(body!==null) options.body=JSON.stringify(body);
 
-if(body !== null){
-options.body = JSON.stringify(body);
-}
+  const response=await fetch(BASE_URL+path,options);
+  const text=await response.text();
 
-const response = await fetch(BASE_URL+path,options);
-const text = await response.text();
+  let result;
+  try{result=text?JSON.parse(text):{};}
+  catch{result={error:text};}
 
-let result;
-try{
-result = text ? JSON.parse(text) : {};
-}catch{
-result = {error:text};
-}
+  if(response.status===401){
+    throw new Error("401 Unauthorized. Check manager credentials.");
+  }
 
-if(response.status === 401){
-throw new Error("401 Unauthorized. Check manager password and DASHBOARD_PASSWORD secret.");
-}
+  if(!response.ok){
+    throw new Error(result.error||"Server error "+response.status);
+  }
 
-if(!response.ok){
-throw new Error(result.error || "Server error "+response.status);
-}
-
-return result;
+  return result;
 }
 
 async function login(){
-const password = document.getElementById("managerPassword").value;
+  const password=document.getElementById("managerPassword").value;
 
-if(!password){
-document.getElementById("message").textContent="Enter manager password";
-return;
-}
+  if(!password){
+    document.getElementById("message").textContent="Enter manager password";
+    return;
+  }
 
-managerPassword=password;
+  managerPassword=password;
 
-try{
-await api("/employees");
+  try{
+    await api("/employees");
 
-document.getElementById("login").style.display="none";
-document.getElementById("app").style.display="block";
+    document.getElementById("login").style.display="none";
+    document.getElementById("app").style.display="block";
 
-initializeMap();
-await refreshAll();
+    initializeMap();
+    await refreshAll();
 
-if(refreshTimer) clearInterval(refreshTimer);
-refreshTimer=setInterval(refreshAll,15000);
+    if(refreshTimer) clearInterval(refreshTimer);
 
-}catch(error){
-managerPassword="";
-document.getElementById("message").textContent=error.message;
-}
+    refreshTimer=setInterval(refreshAll,15000);
+
+  }catch(error){
+    managerPassword="";
+    document.getElementById("message").textContent=error.message;
+  }
 }
 
 function logout(){
-if(refreshTimer) clearInterval(refreshTimer);
-managerPassword="";
-location.reload();
+  if(refreshTimer) clearInterval(refreshTimer);
+  managerPassword="";
+  location.reload();
 }
 
 function initializeMap(){
-if(map) return;
+  if(map) return;
 
-map=L.map("map").setView([17.385,78.4867],11);
+  map=L.map("map",{
+    zoomControl:true,
+    scrollWheelZoom:true
+  }).setView([17.385,78.4867],11);
 
-L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
-attribution:"&copy; OpenStreetMap contributors",
-maxZoom:19
-}).addTo(map);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    attribution:"&copy; OpenStreetMap contributors",
+    maxZoom:19
+  }).addTo(map);
 }
 
 async function refreshAll(){
-try{
-const [employees,locations]=await Promise.all([
-api("/employees"),
-api("/data")
-]);
+  try{
+    const [employees,locations]=await Promise.all([
+      api("/employees"),
+      api("/data")
+    ]);
 
-renderEmployees(employees);
-renderLocations(locations);
+    renderEmployees(employees);
+    renderLocations(locations);
 
-document.getElementById("lastUpdate").textContent=
-"Updated: "+new Date().toLocaleTimeString();
+    document.getElementById("lastUpdate").textContent=
+      "Updated: "+new Date().toLocaleTimeString();
 
-}catch(error){
-document.getElementById("lastUpdate").textContent=error.message;
-}
+  }catch(error){
+    document.getElementById("lastUpdate").textContent=error.message;
+  }
 }
 
 function renderEmployees(employees){
-const list=document.getElementById("employeeList");
-list.innerHTML="";
+  const list=document.getElementById("employeeList");
+  list.innerHTML="";
 
-employees.forEach(employee=>{
-const div=document.createElement("div");
-div.className="employee";
+  employees.forEach(employee=>{
+    const div=document.createElement("div");
+    div.className="employee";
 
-const name=document.createElement("strong");
-name.textContent=employee.employee_id;
+    const name=document.createElement("strong");
+    name.textContent=employee.employee_id;
 
-const status=document.createElement("small");
-status.className=employee.active?"status":"status inactive";
-status.textContent=employee.active?"ACTIVE":"INACTIVE";
+    const status=document.createElement("small");
+    status.className=employee.active?"status":"status inactive";
+    status.textContent=employee.active?"ACTIVE":"INACTIVE";
 
-const actions=document.createElement("div");
-actions.className="actions";
+    const actions=document.createElement("div");
+    actions.className="actions";
 
-const toggle=document.createElement("button");
-toggle.className=employee.active?"danger":"green";
-toggle.textContent=employee.active?"Deactivate":"Activate";
-toggle.onclick=()=>changeStatus(employee.employee_id,!employee.active);
+    const toggle=document.createElement("button");
+    toggle.className=employee.active?"danger":"green";
+    toggle.textContent=employee.active?"Deactivate":"Activate";
+    toggle.onclick=()=>changeStatus(employee.employee_id,!employee.active);
 
-const password=document.createElement("button");
-password.textContent="Set Password";
-password.onclick=()=>changePassword(employee.employee_id);
+    const password=document.createElement("button");
+    password.textContent="Set Password";
+    password.onclick=()=>changePassword(employee.employee_id);
 
-const remove=document.createElement("button");
-remove.className="danger";
-remove.textContent="Remove";
-remove.onclick=()=>removeEmployee(employee.employee_id);
+    const remove=document.createElement("button");
+    remove.className="danger";
+    remove.textContent="Remove";
+    remove.onclick=()=>removeEmployee(employee.employee_id);
 
-actions.append(toggle,password,remove);
-div.append(name,status,actions);
-list.appendChild(div);
-});
+    actions.append(toggle,password,remove);
+    div.append(name,status,actions);
+    list.appendChild(div);
+  });
 }
 
 function renderLocations(locations){
-const table=document.getElementById("locationTable");
-table.innerHTML="";
+  const table=document.getElementById("locationTable");
+  table.innerHTML="";
 
-const seen={};
+  const seen={};
 
-locations.forEach(location=>{
-if(seen[location.employee_id]) return;
-seen[location.employee_id]=true;
+  locations.forEach(location=>{
+    if(seen[location.employee_id]) return;
+    seen[location.employee_id]=true;
 
-const lat=Number(location.latitude);
-const lng=Number(location.longitude);
+    const lat=Number(location.latitude);
+    const lng=Number(location.longitude);
 
-if(!Number.isFinite(lat)||!Number.isFinite(lng)) return;
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)) return;
 
-const row=document.createElement("tr");
+    const row=document.createElement("tr");
 
-[
-location.employee_id,
-lat.toFixed(6),
-lng.toFixed(6),
-new Date(location.recorded_at).toLocaleString()
-].forEach(value=>{
-const cell=document.createElement("td");
-cell.textContent=value;
-row.appendChild(cell);
-});
+    [
+      location.employee_id,
+      lat.toFixed(6),
+      lng.toFixed(6),
+      new Date(location.recorded_at).toLocaleString()
+    ].forEach(value=>{
+      const cell=document.createElement("td");
+      cell.textContent=value;
+      row.appendChild(cell);
+    });
 
-table.appendChild(row);
+    table.appendChild(row);
 
-if(markers[location.employee_id]){
-markers[location.employee_id].setLatLng([lat,lng]);
-}else{
-markers[location.employee_id]=L.marker([lat,lng])
-.addTo(map)
-.bindPopup("Employee: "+location.employee_id);
-}
-});
+    if(markers[location.employee_id]){
+      markers[location.employee_id].setLatLng([lat,lng]);
+    }else{
+      markers[location.employee_id]=L.marker([lat,lng])
+        .addTo(map)
+        .bindPopup("Employee: "+location.employee_id);
+    }
+  });
 
-// Fit map only once, on the first successful location load.
-// Automatic refreshes will never reset the user's zoom.
-const markerLayers=Object.values(markers);
-
-if(markerLayers.length>0 && !mapInitiallyFitted){
-const group=L.featureGroup(markerLayers);
-
-map.fitBounds(group.getBounds(),{
-padding:[40,40],
-maxZoom:16
-});
-
-mapInitiallyFitted=true;
-}
+  // IMPORTANT:
+  // No fitBounds(), setView(), flyTo() or panTo() here.
+  // Automatic refresh only updates marker positions.
 }
 
 async function addEmployee(){
-const employee_id=document.getElementById("newEmployee").value.trim();
-const password=document.getElementById("newPassword").value;
+  const employee_id=document.getElementById("newEmployee").value.trim();
+  const password=document.getElementById("newPassword").value;
 
-if(!employee_id||!password){
-alert("Enter employee ID and password");
-return;
-}
+  if(!employee_id||!password){
+    alert("Enter employee ID and password");
+    return;
+  }
 
-try{
-await api("/employees","POST",{employee_id,password});
+  try{
+    await api("/employees","POST",{employee_id,password});
 
-document.getElementById("newEmployee").value="";
-document.getElementById("newPassword").value="";
+    document.getElementById("newEmployee").value="";
+    document.getElementById("newPassword").value="";
 
-alert("Employee added successfully");
-await refreshAll();
+    alert("Employee added successfully");
+    await refreshAll();
 
-}catch(error){
-alert(error.message);
-}
+  }catch(error){
+    alert(error.message);
+  }
 }
 
 async function changeStatus(employee_id,active){
-try{
-await api("/employees","PATCH",{employee_id,active});
-await refreshAll();
-}catch(error){
-alert(error.message);
-}
+  try{
+    await api("/employees","PATCH",{employee_id,active});
+    await refreshAll();
+  }catch(error){
+    alert(error.message);
+  }
 }
 
 async function changePassword(employee_id){
-const password=prompt("Enter new password for "+employee_id);
+  const password=prompt("Enter new password for "+employee_id);
 
-if(password===null) return;
+  if(password===null) return;
 
-if(password.length<6){
-alert("Password must be at least 6 characters");
-return;
-}
+  if(password.length<6){
+    alert("Password must be at least 6 characters");
+    return;
+  }
 
-try{
-await api("/employees","PATCH",{employee_id,password});
-alert("Password updated successfully");
-}catch(error){
-alert(error.message);
-}
+  try{
+    await api("/employees","PATCH",{employee_id,password});
+    alert("Password updated successfully");
+  }catch(error){
+    alert(error.message);
+  }
 }
 
 async function removeEmployee(employee_id){
-if(!confirm("Remove employee "+employee_id+"?")) return;
+  if(!confirm("Remove employee "+employee_id+"?")) return;
 
-try{
-await api("/employees","DELETE",{employee_id});
+  try{
+    await api("/employees","DELETE",{employee_id});
 
-if(markers[employee_id]){
-map.removeLayer(markers[employee_id]);
-delete markers[employee_id];
-}
+    if(markers[employee_id]){
+      map.removeLayer(markers[employee_id]);
+      delete markers[employee_id];
+    }
 
-await refreshAll();
-alert("Employee removed successfully");
+    await refreshAll();
+    alert("Employee removed successfully");
 
-}catch(error){
-alert(error.message);
-}
+  }catch(error){
+    alert(error.message);
+  }
 }
 </script>
 
