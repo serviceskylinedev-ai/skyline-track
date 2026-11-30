@@ -1,0 +1,96 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Skyline Track</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: Arial, sans-serif; }
+    header { background: #12345a; color: white; padding: 16px; }
+    #status { padding: 12px; background: #f1f5f9; }
+    #map { height: calc(100vh - 105px); width: 100%; }
+  </style>
+</head>
+<body>
+  <header><h2>Skyline Track</h2></header>
+  <div id="status">Connecting...</div>
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const API_URL =
+      "https://dssplonegswgjsbdoxpf.supabase.co/functions/v1/skyline-dashboard/data";
+
+    const password = prompt("Enter Skyline Track dashboard password");
+
+    const map = L.map("map").setView([17.385, 78.4867], 12);
+
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const markers = L.layerGroup().addTo(map);
+
+    async function updateLocations() {
+      try {
+        const response = await fetch(API_URL, {
+          headers: {
+            "Authorization": "Basic " + btoa("manager:" + password)
+          },
+          cache: "no-store"
+        });
+
+        if (!response.ok) {
+          throw new Error("Server response: " + response.status);
+        }
+
+        const employees = await response.json();
+        markers.clearLayers();
+
+        employees.forEach(person => {
+          const marker = L.marker([
+            Number(person.latitude),
+            Number(person.longitude)
+          ]);
+
+          const popup = document.createElement("div");
+          const name = document.createElement("b");
+          name.textContent = person.employee_id;
+
+          const time = document.createElement("div");
+          time.textContent =
+            "Last update: " +
+            new Date(person.recorded_at).toLocaleString();
+
+          popup.append(name, time);
+          marker.bindPopup(popup);
+          markers.addLayer(marker);
+        });
+
+        if (employees.length) {
+          map.fitBounds(markers.getBounds(), { padding: [40, 40] });
+          document.getElementById("status").textContent =
+            employees.length + " employees found. Updating every 15 seconds.";
+        } else {
+          document.getElementById("status").textContent =
+            "No employee locations received yet.";
+        }
+      } catch (error) {
+        document.getElementById("status").textContent =
+          "Error: " + error.message;
+      }
+    }
+
+    if (password) {
+      updateLocations();
+      setInterval(updateLocations, 15000);
+    } else {
+      document.getElementById("status").textContent =
+        "Dashboard password not entered.";
+    }
+  </script>
+</body>
+</html>
